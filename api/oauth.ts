@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../src/lib/revisional-db.ts";
 import {
     assinar,
+    cifrar,
+    decifrar,
     metadadosRecurso,
     metadadosServidor,
     novoClientId,
@@ -11,7 +13,6 @@ import {
     retornoPermitido,
     segredoOAuth,
     urlBase,
-    VALIDADE_ACESSO_S,
     VALIDADE_CODIGO_S,
     VALIDADE_RENOVACAO_S,
     verificar,
@@ -73,6 +74,7 @@ function erroOAuth(response: OAuthResponse, codigo: number, erro: string, descri
 
 /* ------------------------------------------------------------------ Limite de tentativas de login */
 
+// Por instância (serverless): é só um freio extra. O Supabase Auth tem limite próprio de logins por IP.
 const TENTATIVAS = new Map<string, { n: number; ate: number }>();
 function bloqueado(ip: string, agora = Date.now()): boolean {
     const t = TENTATIVAS.get(ip);
@@ -83,44 +85,56 @@ function registrarFalha(ip: string, agora = Date.now()) {
     const t = TENTATIVAS.get(ip);
     if (!t || t.ate < agora) TENTATIVAS.set(ip, { n: 1, ate: agora + 10 * 60 * 1000 });
     else t.n++;
-    if (TENTATIVAS.size > 2000) TENTATIVAS.clear();
+    if (TENTATIVAS.size > 2000) {
+        // Limpa só as janelas vencidas; nunca zera quem ainda está bloqueado.
+        for (const [k, v] of TENTATIVAS) if (v.ate < agora) TENTATIVAS.delete(k);
+    }
 }
 
 /* ------------------------------------------------------------------ Supabase */
 
-async function loginSupabase(email: string, senha: string, fetchFn: typeof fetch, env: Record<string, string | undefined>) {
-    const supabaseUrl = (env.VITE_SUPABASE_URL || SUPABASE_URL).replace(/\/+$/, "");
-    const anonKey = env.VITE_SUPABASE_ANON_KEY || SUPABASE_ANON_KEY;
-    const res = await fetchFn(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+interface SessaoSupabase {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    user?: { id?: string; email?: string };
+}
+
+type Login = { sub: string; email: string; acesso: string; renovacao: string; expiraEm: number } | { naoAutorizado: true } | null;
+
+function configSupabase(env: Record<string, string | undefined>) {
+    return {
+        supabaseUrl: (env.VITE_SUPABASE_URL || SUPABASE_URL).replace(/\/+$/, ""),
+        anonKey: env.VITE_SUPABASE_ANON_KEY || SUPABASE_ANON_KEY,
+    };
+}
+
+/** Pede uma sessão ao Supabase Auth (senha ou refresh token) e confere se a conta está na lista do escritório. */
+async function sessaoSupabase(
+    tipo: "password" | "refresh_token",
+    corpo: Record<string, string>,
+    fetchFn: typeof fetch,
+    env: Record<string, string | undefined>,
+): Promise<Login> {
+    const { supabaseUrl, anonKey } = configSupabase(env);
+    const res = await fetchFn(`${supabaseUrl}/auth/v1/token?grant_type=${tipo}`, {
         method: "POST",
         signal: AbortSignal.timeout(8_000),
         headers: { apikey: anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: senha }),
+        body: JSON.stringify(corpo),
     });
     if (!res.ok) return null;
-    const dados = (await res.json().catch(() => ({}))) as { access_token?: string; user?: { id?: string; email?: string } };
-    if (!dados.access_token || !dados.user?.id) return null;
+    const dados = (await res.json().catch(() => ({}))) as SessaoSupabase;
+    if (!dados.access_token || !dados.refresh_token || !dados.user?.id) return null;
     const autorizado = await verificarUsuarioAutorizado(dados.access_token, supabaseUrl, anonKey, fetchFn);
     if (!autorizado) return { naoAutorizado: true as const };
-    return { sub: dados.user.id, email: (dados.user.email || email).toLowerCase() };
-}
-
-/** Na renovação: o e-mail continua na lista do escritório? (sem a service role, não dá para conferir) */
-async function aindaAutorizado(email: string, fetchFn: typeof fetch, env: Record<string, string | undefined>): Promise<boolean> {
-    const chave = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-    if (!chave) return true;
-    const supabaseUrl = (env.VITE_SUPABASE_URL || SUPABASE_URL).replace(/\/+$/, "");
-    try {
-        const res = await fetchFn(`${supabaseUrl}/rest/v1/revisional_usuarios_autorizados?select=email`, {
-            signal: AbortSignal.timeout(8_000),
-            headers: { apikey: chave, Authorization: `Bearer ${chave}` },
-        });
-        if (!res.ok) return true;
-        const linhas = (await res.json()) as Array<{ email?: string }>;
-        return linhas.some((l) => (l.email ?? "").trim().toLowerCase() === email.trim().toLowerCase());
-    } catch {
-        return true;
-    }
+    return {
+        sub: dados.user.id,
+        email: (dados.user.email || corpo.email || "").toLowerCase(),
+        acesso: dados.access_token,
+        renovacao: dados.refresh_token,
+        expiraEm: Math.max(60, Math.min(dados.expires_in ?? 3600, 24 * 60 * 60)),
+    };
 }
 
 /* ------------------------------------------------------------------ Handler */
@@ -212,9 +226,9 @@ export async function handleOAuthRequest(
         }
         const email = q(p, "email").trim();
         const senha = q(p, "senha");
-        let login: Awaited<ReturnType<typeof loginSupabase>> = null;
+        let login: Login = null;
         try {
-            login = email && senha ? await loginSupabase(email, senha, fetchFn, env) : null;
+            login = email && senha ? await sessaoSupabase("password", { email, password: senha }, fetchFn, env) : null;
         } catch {
             return html(response, 502, paginaLogin(campos, "Não foi possível falar com o sistema agora. Tente de novo."));
         }
@@ -235,6 +249,7 @@ export async function handleOAuthRequest(
                 cid: campos.client_id,
                 uri: campos.redirect_uri,
                 pkce: campos.code_challenge,
+                srt: cifrar(login.renovacao, segredo),
             },
             segredo,
         );
@@ -250,14 +265,38 @@ export async function handleOAuthRequest(
         const p = lerCorpo(request.body);
         const tipo = q(p, "grant_type");
 
-        const emitir = (email: string, sub: string, cid: string) =>
-            response.status(200).json({
-                access_token: assinar({ t: "acesso", exp: agoraS + VALIDADE_ACESSO_S, email, sub, cid }, segredo),
+        /** Gira a sessão no Supabase (o refresh token anterior deixa de valer) e entrega os tokens ao Claude. */
+        const emitir = async (carga: { email: string; sub: string; cid?: string; srt?: string }) => {
+            const refreshSupabase = decifrar(carga.srt, segredo);
+            if (!refreshSupabase) {
+                return erroOAuth(response, 400, "invalid_grant", "Login antigo ou inválido. Conecte de novo.");
+            }
+            let sessao: Login;
+            try {
+                sessao = await sessaoSupabase("refresh_token", { refresh_token: refreshSupabase }, fetchFn, env);
+            } catch {
+                return erroOAuth(response, 503, "temporarily_unavailable", "Não foi possível falar com o sistema agora.");
+            }
+            if (!sessao) return erroOAuth(response, 400, "invalid_grant", "Login já usado, encerrado ou expirado. Conecte de novo.");
+            if ("naoAutorizado" in sessao) return erroOAuth(response, 400, "invalid_grant", "Esta conta perdeu o acesso ao sistema.");
+            return response.status(200).json({
+                access_token: sessao.acesso,
                 token_type: "Bearer",
-                expires_in: VALIDADE_ACESSO_S,
-                refresh_token: assinar({ t: "renovacao", exp: agoraS + VALIDADE_RENOVACAO_S, email, sub, cid }, segredo),
+                expires_in: sessao.expiraEm,
+                refresh_token: assinar(
+                    {
+                        t: "renovacao",
+                        exp: agoraS + VALIDADE_RENOVACAO_S,
+                        email: sessao.email || carga.email,
+                        sub: sessao.sub,
+                        cid: carga.cid ?? "",
+                        srt: cifrar(sessao.renovacao, segredo),
+                    },
+                    segredo,
+                ),
                 scope: "mcp",
             });
+        };
 
         if (tipo === "authorization_code") {
             const c = verificar(q(p, "code"), "codigo", segredo, agoraS);
@@ -268,16 +307,13 @@ export async function handleOAuthRequest(
             if (!c.pkce || !pkceConfere(q(p, "code_verifier"), c.pkce)) {
                 return erroOAuth(response, 400, "invalid_grant", "code_verifier não confere (PKCE).");
             }
-            return emitir(c.email, c.sub, c.cid ?? "");
+            return emitir(c);
         }
 
         if (tipo === "refresh_token") {
             const r = verificar(q(p, "refresh_token"), "renovacao", segredo, agoraS);
             if (!r) return erroOAuth(response, 400, "invalid_grant", "Renovação inválida ou expirada. Conecte de novo.");
-            if (!(await aindaAutorizado(r.email, fetchFn, env))) {
-                return erroOAuth(response, 400, "invalid_grant", "Esta conta perdeu o acesso ao sistema.");
-            }
-            return emitir(r.email, r.sub, r.cid ?? "");
+            return emitir(r);
         }
 
         return erroOAuth(response, 400, "unsupported_grant_type", "Use authorization_code ou refresh_token.");

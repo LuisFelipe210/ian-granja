@@ -134,24 +134,54 @@ export function estadoCivilId(texto: string): string {
     throw new Error("Estado civil não reconhecido. Use: solteiro, casado, união estável, divorciado, separado ou viúvo.");
 }
 
+/** Só aceita datas que existem no calendário (31/02 não passa). */
+function dataReal(ano: number, mes: number, dia: number): string | null {
+    const d = new Date(Date.UTC(ano, mes - 1, dia));
+    if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null;
+    return `${String(ano).padStart(4, "0")}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+
 export function dataIso(texto: string): string | null {
     const t = texto.trim();
     if (!t) return null;
-    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
-    if (m) {
-        const [d, mes] = [Number(m[1]), Number(m[2])];
-        if (d >= 1 && d <= 31 && mes >= 1 && mes <= 12) return `${m[3]}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    }
-    throw new Error("Data de nascimento inválida. Use DD/MM/AAAA.");
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    const data = iso
+        ? dataReal(Number(iso[1]), Number(iso[2]), Number(iso[3]))
+        : br
+          ? dataReal(Number(br[3]), Number(br[2]), Number(br[1]))
+          : null;
+    if (data) return data;
+    throw new Error("Data de nascimento inválida. Use DD/MM/AAAA com uma data que exista.");
 }
 
-function generoArg(v: unknown): "" | "m" | "f" {
+export function generoArg(v: unknown): "" | "m" | "f" {
     const t = normalizar(String(v ?? ""));
-    if (t === "m" || t.startsWith("masc")) return "m";
-    if (t === "f" || t.startsWith("fem")) return "f";
-    return "";
+    if (!t) return "";
+    if (t === "m" || t.startsWith("masc") || t === "homem") return "m";
+    if (t === "f" || t.startsWith("fem") || t === "mulher") return "f";
+    throw new Error('Gênero não reconhecido. Use "masculino", "feminino" ou "" para apagar.');
+}
+
+/** O documento tem de combinar com o tipo de pessoa, olhando também o que já está salvo. */
+export function conferirTipoDocumento(patch: Record<string, unknown>, atual: Pick<Cliente, "tipo_pessoa" | "cpf_cnpj">): void {
+    if (patch.tipo_pessoa === undefined && patch.cpf_cnpj === undefined) return;
+    const tipo = String(patch.tipo_pessoa ?? atual.tipo_pessoa ?? "pf");
+    const doc = somenteDigitos(String(patch.cpf_cnpj ?? atual.cpf_cnpj ?? ""));
+    if (tipo === "pf" && doc.length === 14) {
+        throw new Error(
+            patch.tipo_pessoa === undefined
+                ? 'Este cliente está como pessoa física e o documento é um CNPJ. Se for empresa, envie também tipoPessoa="pj".'
+                : "Pessoa física deve ter CPF (11 dígitos). Envie também o cpfCnpj correto.",
+        );
+    }
+    if (tipo === "pj" && doc.length === 11) {
+        throw new Error(
+            patch.tipo_pessoa === undefined
+                ? 'Este cliente está como pessoa jurídica e o documento é um CPF. Se for pessoa física, envie também tipoPessoa="pf".'
+                : "Pessoa jurídica deve ter CNPJ (14 dígitos). Envie também o cpfCnpj correto.",
+        );
+    }
 }
 
 /** Converte os argumentos da ferramenta (camelCase) para o payload da tabela, só com os campos enviados. */
@@ -264,6 +294,7 @@ export async function executarToolClientes(name: string, args: Record<string, un
         const alvo = await localizarUm(db, args);
         const patch = sanitizarClientePayload(payloadDeArgs(args, "novoNome"));
         if (Object.keys(patch).length === 0) throw new Error("Nada para alterar: envie ao menos um campo.");
+        conferirTipoDocumento(patch, alvo);
         const atualizado = await db.atualizarCliente(alvo.id, patch);
         return {
             sucesso: true,
