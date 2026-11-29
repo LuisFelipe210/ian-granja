@@ -7,7 +7,7 @@ import {
     type RevisionalDbAdapter,
 } from "../src/lib/mcp/revisional-mcp-core.ts";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../src/lib/revisional-db.ts";
-import { urlBase, verificarTokenAcesso } from "../src/lib/mcp/oauth.ts";
+import { urlBase } from "../src/lib/mcp/oauth.ts";
 import type { ApiHttpRequest, ApiHttpResponse, OpcoesConfiancaApi } from "./claude-revisional.ts";
 import {
     aplicarHeadersApiSeguros,
@@ -38,33 +38,32 @@ async function autenticarMcp(
     const providedMcpToken =
         getHeader(request.headers, "x-mcp-token").trim() || getHeader(request.headers, "x-api-key").trim() || bearerToken;
 
-    // Token do login OAuth do conector (claude.ai → "Vincular"): assinado por este servidor.
-    if (bearerToken && verificarTokenAcesso(bearerToken)) {
+    // Token fixo do servidor (MCP_AUTH_TOKEN): acesso de serviço, para integrações configuradas pelo escritório.
+    if (expectedMcpToken && providedMcpToken && timingSafeEqualStr(providedMcpToken, expectedMcpToken)) {
         return { ok: true, db: new RevisionalServerDb({ fetchFn: options.fetchFn }) };
     }
 
-    if (expectedMcpToken) {
-        if (!timingSafeEqualStr(providedMcpToken, expectedMcpToken)) {
-            return { ok: false, message: "Unauthorized MCP token" };
-        }
-        return { ok: true, db: new RevisionalServerDb({ fetchFn: options.fetchFn }) };
-    }
-
+    // Sessão de um usuário (login OAuth do conector ou token do app): age como essa pessoa, com o RLS do
+    // banco, e só se ela continuar na lista do escritório (conferida a cada chamada).
     if (bearerToken) {
         const fetchFn = options.fetchFn ?? fetch;
         const supabaseUrl = process.env.VITE_SUPABASE_URL || SUPABASE_URL;
         const anonKey = process.env.VITE_SUPABASE_ANON_KEY || SUPABASE_ANON_KEY;
         const autorizado = await verificarUsuarioAutorizado(bearerToken, supabaseUrl, anonKey, fetchFn);
-        if (!autorizado) {
-            return { ok: false, message: "Unauthorized Bearer token" };
+        if (autorizado) {
+            return {
+                ok: true,
+                db: new RevisionalServerDb({
+                    accessToken: bearerToken,
+                    fetchFn: options.fetchFn,
+                }),
+            };
         }
-        return {
-            ok: true,
-            db: new RevisionalServerDb({
-                accessToken: bearerToken,
-                fetchFn: options.fetchFn,
-            }),
-        };
+        if (!expectedMcpToken) return { ok: false, message: "Unauthorized Bearer token" };
+    }
+
+    if (expectedMcpToken) {
+        return { ok: false, message: "Unauthorized MCP token" };
     }
 
     if (options.conexaoLocalVerificada) {

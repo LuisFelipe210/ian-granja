@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { dataIso, estadoCivilId, executarToolClientes, type ClientesDb } from "../src/lib/mcp/clientes-mcp.ts";
+import { dataIso, estadoCivilId, executarToolClientes, generoArg, type ClientesDb } from "../src/lib/mcp/clientes-mcp.ts";
 import { MCP_TOOLS } from "../src/lib/mcp/revisional-mcp-core.ts";
 import { clienteEmBranco, type Cliente } from "../src/lib/revisional-db.ts";
 
@@ -121,5 +121,43 @@ describe("MCP: cadastro de clientes", () => {
         assert.throws(() => estadoCivilId("noivo"), /não reconhecido/);
         assert.equal(dataIso("2000-01-31"), "2000-01-31");
         assert.throws(() => dataIso("31/13/2000"), /inválida/);
+        assert.throws(() => dataIso("31/02/1990"), /inválida/);
+        assert.throws(() => dataIso("1990-02-31"), /inválida/);
+        assert.equal(dataIso("29/02/2024"), "2024-02-29");
+        assert.throws(() => dataIso("29/02/2023"), /inválida/);
+    });
+
+    it("gênero desconhecido é recusado em vez de apagar o salvo", async () => {
+        assert.equal(generoArg("Masculino"), "m");
+        assert.equal(generoArg("mulher"), "f");
+        assert.equal(generoArg(""), "");
+        assert.throws(() => generoArg("outro"), /não reconhecido/);
+        const { db, clientes } = dbFalso([{ nome: "Ana", genero: "f" }]);
+        await assert.rejects(executarToolClientes("atualizar_cliente", { clienteId: "id-1", genero: "xyz" }, db), /não reconhecido/);
+        assert.equal(clientes[0].genero, "f");
+    });
+
+    it("edição confere o documento com o tipo de pessoa já salvo", async () => {
+        const { db, clientes } = dbFalso([
+            { nome: "Pessoa Física", tipo_pessoa: "pf", cpf_cnpj: "12345678909" },
+            { nome: "Empresa", tipo_pessoa: "pj", cpf_cnpj: "11222333000181" },
+        ]);
+        await assert.rejects(
+            executarToolClientes("atualizar_cliente", { clienteId: "id-1", cpfCnpj: "11.222.333/0001-81" }, db),
+            /pessoa física e o documento é um CNPJ/,
+        );
+        await assert.rejects(executarToolClientes("atualizar_cliente", { clienteId: "id-1", tipoPessoa: "pj" }, db), /CNPJ \(14 dígitos\)/);
+        await assert.rejects(executarToolClientes("atualizar_cliente", { clienteId: "id-2", tipoPessoa: "pf" }, db), /CPF \(11 dígitos\)/);
+        assert.equal(clientes[0].cpf_cnpj, "12345678909");
+        assert.equal(clientes[0].tipo_pessoa, "pf");
+
+        // Trocando os dois juntos, passa.
+        const r = (await executarToolClientes(
+            "atualizar_cliente",
+            { clienteId: "id-1", tipoPessoa: "pj", cpfCnpj: "11.222.333/0001-81" },
+            db,
+        )) as Resultado;
+        assert.equal(r.sucesso, true);
+        assert.equal(clientes[0].tipo_pessoa, "pj");
     });
 });

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, Loader2, Trash2, X } from "lucide-react";
 import { useTravarRolagem } from "@/lib/use-travar-rolagem";
 import { frasesIguais } from "@/lib/confirmacao";
+import { useFocoModal } from "@/lib/use-foco-modal";
 
 /**
  * Confirmação no estilo do GitHub: o botão de excluir só libera depois que a pessoa digita
@@ -30,14 +31,13 @@ export function ModalConfirmarExclusao({
     useTravarRolagem(aberto);
     const [digitado, setDigitado] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
+    const painelRef = useRef<HTMLFormElement>(null);
     const idTitulo = useId();
     const idCampo = useId();
+    useFocoModal(aberto, painelRef, inputRef);
 
     useEffect(() => {
-        if (!aberto) return;
-        setDigitado("");
-        const t = setTimeout(() => inputRef.current?.focus(), 30);
-        return () => clearTimeout(t);
+        if (aberto) setDigitado("");
     }, [aberto]);
 
     useEffect(() => {
@@ -56,6 +56,7 @@ export function ModalConfirmarExclusao({
         <div role="dialog" aria-modal="true" aria-labelledby={idTitulo} className="fixed inset-0 z-[60] flex items-center justify-center p-4">
             <div aria-hidden onClick={() => !excluindo && onCancelar()} className="fixed inset-0 bg-ink-deep/55" />
             <form
+                ref={painelRef}
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (liberado) onConfirmar();

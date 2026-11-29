@@ -1,15 +1,19 @@
 /**
  * OAuth 2.1 do conector MCP (o claude.ai exige login para conectores personalizados).
  *
- * - Sem tabela nova: códigos e tokens são assinados com HMAC (stateless) e expiram sozinhos.
+ * - O conector age com a sessão do Supabase de quem fez o login (vale o RLS do banco e a autoria dos
+ *   registros). O token de acesso entregue ao Claude é o próprio access_token do Supabase, então a lista
+ *   do escritório é conferida a cada chamada em /api/mcp.
+ * - Sem tabela nova: o código e o token de renovação são assinados com HMAC e levam o refresh token do
+ *   Supabase cifrado (AES-256-GCM). Cada troca gira esse refresh token no Supabase, que recusa o antigo:
+ *   o código só vale uma vez e um token de renovação usado (ou de quem saiu do sistema) para de funcionar.
  * - Só devolve o código para endereços de retorno do próprio Claude (claude.ai / claude.com) ou do
  *   computador local (Claude Code/Desktop), com PKCE S256 obrigatório.
  * - O login é o do sistema (Supabase Auth) e só entra quem está em revisional_usuarios_autorizados.
  */
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const VALIDADE_CODIGO_S = 5 * 60;
-export const VALIDADE_ACESSO_S = 60 * 60;
 export const VALIDADE_RENOVACAO_S = 30 * 24 * 60 * 60;
 
 type Env = Record<string, string | undefined>;
@@ -26,13 +30,15 @@ export function segredoOAuth(env: Env = envPadrao()): string {
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 export interface Carga {
-    t: "codigo" | "acesso" | "renovacao";
+    t: "codigo" | "renovacao";
     exp: number;
     email: string;
     sub: string;
     cid?: string;
     uri?: string;
     pkce?: string;
+    /** Refresh token do Supabase, cifrado com cifrar(). */
+    srt?: string;
 }
 
 export function assinar(carga: Carga, segredo: string): string {
@@ -61,14 +67,28 @@ export function verificar(token: string, tipo: Carga["t"], segredo: string, agor
     }
 }
 
-export function verificarTokenAcesso(token: string, env: Env = envPadrao()): Carga | null {
-    let segredo: string;
+/* ------------------------------------------------------------------ Cifra (o refresh token do Supabase viaja com o Claude) */
+
+const chaveCifra = (segredo: string) => createHash("sha256").update(`ig-oauth-cifra:${segredo}`).digest();
+
+export function cifrar(texto: string, segredo: string): string {
+    const iv = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", chaveCifra(segredo), iv);
+    const dados = Buffer.concat([c.update(texto, "utf8"), c.final()]);
+    return b64url(Buffer.concat([iv, c.getAuthTag(), dados]));
+}
+
+export function decifrar(cifrado: string | undefined, segredo: string): string | null {
+    if (!cifrado) return null;
     try {
-        segredo = segredoOAuth(env);
+        const b = Buffer.from(cifrado, "base64url");
+        if (b.length < 29) return null;
+        const d = createDecipheriv("aes-256-gcm", chaveCifra(segredo), b.subarray(0, 12));
+        d.setAuthTag(b.subarray(12, 28));
+        return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8");
     } catch {
         return null;
     }
-    return verificar(token, "acesso", segredo);
 }
 
 export function pkceConfere(verificador: string, desafio: string): boolean {

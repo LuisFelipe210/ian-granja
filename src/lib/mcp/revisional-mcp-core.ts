@@ -128,6 +128,9 @@ function normalizarDataContrato(raw?: string): string {
     return s;
 }
 
+const TAMANHO_PAGINA_LISTA = 1000;
+const MAX_PAGINAS_LISTA = 20;
+
 export class RevisionalServerDb implements RevisionalDbAdapter {
     private readonly supabaseUrl: string;
     private readonly anonKey: string;
@@ -252,6 +255,23 @@ export class RevisionalServerDb implements RevisionalDbAdapter {
         return normalizeNumericRow(raw) as T;
     }
 
+    /**
+     * Lista completa em páginas: o PostgREST corta cada resposta no max-rows do projeto (1000 no Supabase),
+     * então um "limit" maior não traz o resto.
+     */
+    private async requestList<T>(path: string): Promise<T[]> {
+        const acumulado: T[] = [];
+        for (let pagina = 0; pagina < MAX_PAGINAS_LISTA; pagina++) {
+            const inicio = pagina * TAMANHO_PAGINA_LISTA;
+            const lote = await this.request<T[]>(path, {
+                headers: { "Range-Unit": "items", Range: `${inicio}-${inicio + TAMANHO_PAGINA_LISTA - 1}` },
+            });
+            acumulado.push(...lote);
+            if (lote.length < TAMANHO_PAGINA_LISTA) break;
+        }
+        return acumulado;
+    }
+
     async obterConfigEscritorio(): Promise<ConfigEscritorio | null> {
         try {
             const rows = await this.request<Record<string, unknown>[]>(
@@ -310,7 +330,7 @@ export class RevisionalServerDb implements RevisionalDbAdapter {
     }
 
     async listarCalculos(): Promise<CalculoSalvo[]> {
-        return this.request<CalculoSalvo[]>("revisional_calculos?select=*&order=updated_at.desc");
+        return this.requestList<CalculoSalvo>("revisional_calculos?select=*&order=updated_at.desc,id.asc");
     }
 
     async existeCalculoComProcesso(processoGlobal: string): Promise<boolean> {
@@ -380,14 +400,14 @@ export class RevisionalServerDb implements RevisionalDbAdapter {
     }
 
     async listarClientesBasico(): Promise<ClienteBasico[]> {
-        const rows = await this.request<Array<Record<string, unknown>>>(
-            "revisional_clientes?select=id,nome,cpf_cnpj&order=nome.asc&limit=5000",
+        const rows = await this.requestList<Record<string, unknown>>(
+            "revisional_clientes?select=id,nome,cpf_cnpj&order=nome.asc,id.asc",
         );
         return rows.map((r) => ({ id: String(r.id ?? ""), nome: String(r.nome ?? ""), cpf_cnpj: String(r.cpf_cnpj ?? "") }));
     }
 
     async listarClientes(): Promise<Cliente[]> {
-        return this.request<Cliente[]>("revisional_clientes?select=*&order=nome.asc&limit=5000");
+        return this.requestList<Cliente>("revisional_clientes?select=*&order=nome.asc,id.asc");
     }
 
     async criarCliente(linha: Record<string, unknown>): Promise<Cliente> {
