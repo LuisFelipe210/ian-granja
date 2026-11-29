@@ -11,36 +11,6 @@ import { areaDocuments, heroDocumentSlugs } from "@/data/documents";
 import { OAB } from "@/lib/contact";
 import { cn } from "@/lib/utils";
 import lawyerPortrait from "@/assets/lawyer-portrait.webp";
-import cliente1 from "@/assets/cliente1.webp";
-import cliente2 from "@/assets/cliente2.webp";
-import cliente3 from "@/assets/cliente3.webp";
-
-const testimonials = [
-    {
-        before: "Profissionalismo ímpar. O Dr. Ian conseguiu ",
-        mark: "resolver uma situação que se arrastava há anos",
-        after: " em outros escritórios.",
-        author: "Jefferson Adriano",
-        role: "Empresário",
-        image: cliente1,
-    },
-    {
-        before: "Me senti segura desde o primeiro atendimento. A ",
-        mark: "transparência sobre os riscos e possibilidades",
-        after: " foi total.",
-        author: "Maria Almeida",
-        role: "Autônoma",
-        image: cliente3,
-    },
-    {
-        before: "Resultado rápido e ",
-        mark: "atendimento humanizado",
-        after: ". Indico para todos os meus conhecidos.",
-        author: "Victor Flávio",
-        role: "Dentista",
-        image: cliente2,
-    },
-];
 
 const Index = () => {
     const [active, setActive] = useState(heroDocumentSlugs[0]);
@@ -55,12 +25,13 @@ const Index = () => {
                 <section className="overflow-hidden bg-ink text-paper">
                     <div className="container grid grid-cols-1 gap-x-12 gap-y-14 pb-20 pt-32 md:pt-40 lg:grid-cols-12 lg:pb-28">
                         <div className="lg:col-span-6 lg:pt-8">
-                            <h1 className="display text-[clamp(2.25rem,4.3vw,3.625rem)]">
-                                <Rise>Já assinou?</Rise>
+                            <h1 className="mb-5 text-sm font-semibold text-gold-light">Advogado em Petrolina-PE</h1>
+                            <p className="display text-[clamp(2.25rem,4.3vw,3.625rem)]">
+                                <Rise>Já assinou?</Rise>{" "}
                                 <Rise delay={0.09}>
                                     <Grifo delay={950}>Ainda dá para ler.</Grifo>
                                 </Rise>
-                            </h1>
+                            </p>
 
                             <p className="mt-8 max-w-[48ch] text-lg leading-relaxed text-paper/80">
                                 Contrato do banco, carta do plano de saúde, termo de rescisão. Mesmo depois de
@@ -179,49 +150,6 @@ const Index = () => {
                             </p>
                         </div>
                         <AreaIndex />
-                    </div>
-                </section>
-
-                {/* Depoimentos: declarações assinadas */}
-                <section className="bg-background">
-                    <div className="container py-20 md:py-28">
-                        <h2 className="display max-w-[16ch] text-[clamp(2rem,4.2vw,3.5rem)]">
-                            Quem já passou por aqui.
-                        </h2>
-
-                        <div className="mt-14 grid gap-y-12 lg:grid-cols-3 lg:gap-x-0">
-                            {testimonials.map((t, i) => (
-                                <figure
-                                    key={t.author}
-                                    className={cn(
-                                        "flex flex-col border-ink/20 lg:px-10",
-                                        i === 0 && "lg:pl-0",
-                                        i > 0 && "border-t pt-12 lg:border-l lg:border-t-0 lg:pt-0",
-                                        i === testimonials.length - 1 && "lg:pr-0",
-                                    )}
-                                >
-                                    <blockquote className="font-serif text-xl leading-[1.6] text-ink">
-                                        “{t.before}
-                                        <Grifo delay={i * 200}>{t.mark}</Grifo>
-                                        {t.after}”
-                                    </blockquote>
-                                    <figcaption className="mt-8 flex items-center gap-4 lg:mt-auto lg:pt-10">
-                                        <img
-                                            src={t.image}
-                                            alt=""
-                                            width={56}
-                                            height={56}
-                                            loading="lazy"
-                                            className="size-14 object-cover object-top"
-                                        />
-                                        <span>
-                                            <span className="block font-semibold text-ink">{t.author}</span>
-                                            <span className="block text-sm text-muted-foreground">{t.role}</span>
-                                        </span>
-                                    </figcaption>
-                                </figure>
-                            ))}
-                        </div>
                     </div>
                 </section>
 

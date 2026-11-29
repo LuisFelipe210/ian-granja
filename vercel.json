@@ -111,8 +111,8 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/((?!api/.*|.*\\..*|.*@.*).*)",
-      "destination": "/"
+      "source": "/ferramentas/calculadora-revisional/:caminho*",
+      "destination": "/ferramentas/calculadora-revisional"
     }
   ]
 }

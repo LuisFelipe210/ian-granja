@@ -223,6 +223,7 @@ const CalculadoraJuros = () => {
 
             <main>
                 <PageHero
+                    h1="Calculadora de juros abusivos"
                     title={["Seus juros estão", <Grifo delay={900}>acima da média?</Grifo>]}
                     lead="Compare a taxa do seu contrato com a média que o Banco Central divulgou no mês em que você assinou. Leva um minuto."
                     art={<HeroArt variant="calculo" />}

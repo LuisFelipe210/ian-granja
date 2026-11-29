@@ -9,7 +9,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:seed": "node --experimental-strip-types scripts/seed-local.ts",
-    "build": "vite build && node scripts/generate-seo.mjs",
+    "build": "vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/generate-seo.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",

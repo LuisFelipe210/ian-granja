@@ -33,7 +33,7 @@ export const Footer = () => (
             </div>
 
             <nav aria-label="Rodapé" className="lg:col-span-2">
-                <h2 className={headingClass}>Navegação</h2>
+                <p className={headingClass}>Navegação</p>
                 <ul className="space-y-3">
                     <li><Link to="/" className={linkClass}>Início</Link></li>
                     <li><Link to="/atuacao" className={linkClass}>Áreas de atuação</Link></li>
@@ -45,7 +45,7 @@ export const Footer = () => (
             </nav>
 
             <nav aria-label="Áreas de atuação" className="lg:col-span-3">
-                <h2 className={headingClass}>Áreas</h2>
+                <p className={headingClass}>Áreas</p>
                 <ul className="space-y-3">
                     {practiceAreas.map((area) => (
                         <li key={area.slug}>
@@ -58,7 +58,7 @@ export const Footer = () => (
             </nav>
 
             <div className="lg:col-span-3">
-                <h2 className={headingClass}>Contato</h2>
+                <p className={headingClass}>Contato</p>
                 <ul className="space-y-3">
                     <li>
                         <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className={linkClass}>

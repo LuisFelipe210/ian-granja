@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
@@ -41,11 +41,18 @@ interface PageHeroProps {
     art?: ReactNode;
     /** Troca o tamanho padrão do título, para palavras longas que não cabem na coluna. */
     titleClassName?: string;
+    /**
+     * Título da página para buscadores (ex.: "Advogado de Direito Bancário em Petrolina-PE"). Quando vem,
+     * é ele o <h1>, numa linha pequena acima, e o título grande vira texto de destaque.
+     */
+    h1?: string;
     children?: ReactNode;
 }
 
 /** Cabeçalho das páginas internas: mesa azul, título largo e, se houver, uma folha ao lado. */
-export const PageHero = ({ title, lead, before, aside, art, titleClassName, children }: PageHeroProps) => (
+export const PageHero = ({ title, lead, before, aside, art, titleClassName, h1, children }: PageHeroProps) => {
+    const TagTitulo = h1 ? "p" : "h1";
+    return (
     <section className="overflow-hidden bg-ink text-paper">
         <div
             className={cn(
@@ -55,13 +62,17 @@ export const PageHero = ({ title, lead, before, aside, art, titleClassName, chil
         >
             <div className={aside ? "lg:col-span-6" : art ? "lg:col-span-8" : "lg:col-span-10"}>
                 {before}
-                <h1 className={cn("display", titleClassName ?? "text-[clamp(2.5rem,5.6vw,4.75rem)]")}>
+                {h1 && <h1 className="mb-5 text-sm font-semibold text-gold-light">{h1}</h1>}
+                <TagTitulo className={cn("display", titleClassName ?? "text-[clamp(2.5rem,5.6vw,4.75rem)]")}>
                     {title.map((line, i) => (
-                        <Rise key={i} delay={i * 0.09}>
-                            {line}
-                        </Rise>
+                        // O espaço entre as linhas não aparece (são blocos), mas evita "Perguntasfrequentes"
+                        // para quem lê só o texto, como buscadores e robôs de IA.
+                        <Fragment key={i}>
+                            {i > 0 && " "}
+                            <Rise delay={i * 0.09}>{line}</Rise>
+                        </Fragment>
                     ))}
-                </h1>
+                </TagTitulo>
                 {lead && <p className="mt-8 max-w-[54ch] text-lg leading-relaxed text-paper/80">{lead}</p>}
                 {children}
             </div>
@@ -69,4 +80,5 @@ export const PageHero = ({ title, lead, before, aside, art, titleClassName, chil
             {art && <div className="hidden lg:col-span-4 lg:block">{art}</div>}
         </div>
     </section>
-);
+    );
+};
