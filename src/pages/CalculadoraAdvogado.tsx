@@ -138,6 +138,15 @@ const SheetTarefa = lazy(() =>
 const AtendimentoSistema = lazy(() =>
     import("@/components/juros/AtendimentoSistema").then((m) => ({ default: m.AtendimentoSistema })),
 );
+/** Trecho do endereço já decodificado; um "%" quebrado (link truncado) vira vazio em vez de derrubar a tela. */
+function decodificarSegmento(trecho: string): string {
+    try {
+        return decodeURIComponent(trecho);
+    } catch {
+        return "";
+    }
+}
+
 const ClientesSistema = lazy(() =>
     import("@/components/juros/ClientesSistema").then((m) => ({ default: m.ClientesSistema })),
 );
@@ -1019,11 +1028,11 @@ const CalculadoraAdvogado = () => {
     }, [subRota, navigate]);
 
     const rotaClienteId = subRota.startsWith("clientes/")
-        ? decodeURIComponent(subRota.slice("clientes/".length)) || null
+        ? decodificarSegmento(subRota.slice("clientes/".length)) || null
         : null;
-    const rotaCasoId = subRota.startsWith("caso/") ? decodeURIComponent(subRota.slice(5)) : null;
+    const rotaCasoId = subRota.startsWith("caso/") ? decodificarSegmento(subRota.slice(5)) : null;
     const rotaProcessoId = subRota.startsWith("processos/")
-        ? decodeURIComponent(subRota.slice("processos/".length))
+        ? decodificarSegmento(subRota.slice("processos/".length))
         : null;
     const origemHistorico = (location.state as { origemHistorico?: string } | null)?.origemHistorico ?? null;
     const origemEhCrm = origemHistorico?.startsWith(`${BASE_ROTA}/crm`) ?? false;

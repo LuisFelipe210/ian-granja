@@ -13,6 +13,7 @@ import {
     Trash2,
     UserRound,
 } from "lucide-react";
+import { useBlocker } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -40,6 +41,7 @@ import {
 } from "@/lib/revisional-db";
 import { BaseConhecimentoCliente } from "@/components/juros/BaseConhecimentoCliente";
 import { ModalConfirmarExclusao } from "@/components/juros/ModalConfirmarExclusao";
+import { ModalDescartarAlteracoes } from "./ModalDescartarAlteracoes";
 
 const UFS = [
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR",
@@ -156,7 +158,6 @@ export function PaginaCliente({
     const [confirmarExclusao, setConfirmarExclusao] = useState(false);
     const [excluindo, setExcluindo] = useState(false);
     const fecharConfirmacao = useCallback(() => setConfirmarExclusao(false), []);
-    const [confirmarDescarte, setConfirmarDescarte] = useState(false);
     const [casoParaVincular, setCasoParaVincular] = useState("");
     const [aba, setAba] = useState<AbaPagina>("cadastro");
     const [totalBase, setTotalBase] = useState<number | null>(null);
@@ -178,6 +179,22 @@ export function PaginaCliente({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Segura qualquer navegação dentro do sistema (Voltar do navegador, menu, "Gerar documento", abrir um
+    // caso) enquanto houver alterações não salvas. O ref é zerado na hora de salvar/excluir, antes da
+    // navegação que vem logo em seguida, para não perguntar à toa.
+    const alteradoRef = useRef(false);
+    useEffect(() => {
+        alteradoRef.current = alterado;
+    }, [alterado]);
+    const bloqueio = useBlocker(
+        useCallback(
+            ({ currentLocation, nextLocation }: { currentLocation: { pathname: string }; nextLocation: { pathname: string } }) =>
+                alteradoRef.current && currentLocation.pathname !== nextLocation.pathname,
+            [],
+        ),
+    );
+    const continuarEditando = useCallback(() => bloqueio.reset?.(), [bloqueio]);
 
     // Avisa antes de fechar a aba do navegador com alterações não salvas.
     useEffect(() => {
@@ -258,6 +275,7 @@ export function PaginaCliente({
             const f = paraFormulario(salvo);
             setForm(f);
             setOriginal(f);
+            alteradoRef.current = false;
             onSalvo(salvo, !cliente);
             if (cliente && salvo.nome !== cliente.nome) onCasosAlterados();
             toast.success(cliente ? "Cadastro atualizado." : "Cliente cadastrado.");
@@ -268,19 +286,15 @@ export function PaginaCliente({
         }
     };
 
-    const voltar = () => {
-        if (alterado && !confirmarDescarte) {
-            setConfirmarDescarte(true);
-            return;
-        }
-        onVoltar();
-    };
 
     const excluir = async () => {
         if (!cliente) return;
         setExcluindo(true);
         try {
             await excluirCliente(cliente.id);
+            // Libera o bloqueio para a navegação que onExcluido faz logo em seguida. Se um dia a tela
+            // continuar montada depois de excluir, este ref fica falso e o aviso de "sair sem salvar" some.
+            alteradoRef.current = false;
             onExcluido(cliente.id);
             onCasosAlterados();
             toast.success("Cliente excluído. Os casos continuam na carteira.");
@@ -653,31 +667,17 @@ export function PaginaCliente({
             <div className="flex flex-wrap items-center gap-3">
                 <button
                     type="button"
-                    onClick={voltar}
+                    onClick={onVoltar}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:text-ink"
                 >
                     <ArrowLeft className="size-4" /> Clientes
                 </button>
-                {confirmarDescarte && (
-                    <span className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-semibold text-ink">Sair sem salvar as alterações?</span>
-                        <button
-                            type="button"
-                            onClick={onVoltar}
-                            className="inline-flex h-7 items-center border border-ink/25 px-2 font-semibold text-ink hover:bg-ink/5"
-                        >
-                            Sair sem salvar
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setConfirmarDescarte(false)}
-                            className="font-semibold text-muted-foreground hover:text-ink"
-                        >
-                            Continuar editando
-                        </button>
-                    </span>
-                )}
             </div>
+            <ModalDescartarAlteracoes
+                aberto={bloqueio.state === "blocked"}
+                onSair={() => bloqueio.proceed?.()}
+                onContinuar={continuarEditando}
+            />
 
             {/* Cabeçalho */}
             <header className="flex flex-wrap items-start justify-between gap-4 border border-ink/15 bg-card p-5 sm:p-6">
