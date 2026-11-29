@@ -36,6 +36,7 @@ const Atuacao = () => (
 
         <main>
             <PageHero
+                h1="Áreas de atuação do advogado em Petrolina-PE"
                 title={[
                     "O que aconteceu",
                     <>

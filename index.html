@@ -35,6 +35,7 @@
       "@id": "https://www.iangranja.adv.br/#escritorio",
       "name": "Ian Granja Advogados",
       "url": "https://www.iangranja.adv.br/",
+      "logo": "https://www.iangranja.adv.br/logo.jpg",
       "image": "https://www.iangranja.adv.br/og.png",
       "telephone": "+55 87 98844-8690",
       "email": "contato@iangranja.adv.br",
@@ -46,19 +47,25 @@
         "postalCode": "56302-110",
         "addressCountry": "BR"
       },
+      "geo": { "@type": "GeoCoordinates", "latitude": -9.3792, "longitude": -40.5057 },
+      "hasMap": "https://www.google.com/maps/search/?api=1&query=Av.+Cardoso+de+S%C3%A1%2C+860+-+Cidade+Universit%C3%A1ria%2C+Petrolina+-+PE",
       "openingHoursSpecification": {
         "@type": "OpeningHoursSpecification",
         "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
         "opens": "08:00",
         "closes": "18:00"
       },
-      "areaServed": { "@type": "Country", "name": "Brasil" },
+      "areaServed": [
+        { "@type": "City", "name": "Petrolina" },
+        { "@type": "Country", "name": "Brasil" }
+      ],
       "sameAs": ["https://www.instagram.com/iangranja.adv"],
       "founder": {
         "@type": "Person",
         "name": "Ian Granja",
         "jobTitle": "Advogado",
-        "identifier": "OAB/PE 61.107"
+        "identifier": "OAB/PE 61.107",
+        "url": "https://www.iangranja.adv.br/sobre"
       }
     }
     </script>

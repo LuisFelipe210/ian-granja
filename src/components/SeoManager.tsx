@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import seo from "@/data/seo.json";
-import { practiceAreas } from "@/data/practiceAreas";
+import { IDS_JSONLD_PAGINA, jsonLdDaPagina } from "@/lib/seo-jsonld";
 
 const pages = seo.pages as Record<string, { title: string; description: string }>;
 
@@ -45,24 +45,6 @@ const setAttr = (selector: string, attr: string, value: string) => {
     document.head.querySelector(selector)?.setAttribute(attr, value);
 };
 
-const BREADCRUMB_ID = "ld-breadcrumb";
-
-/** Trilha de navegação em dados estruturados, só nas páginas de área. */
-const breadcrumbFor = (path: string) => {
-    const area = practiceAreas.find((item) => `/atuacao/${item.slug}` === path);
-    if (!area) return null;
-
-    return {
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: [
-            { "@type": "ListItem", position: 1, name: "Início", item: `${seo.siteUrl}/` },
-            { "@type": "ListItem", position: 2, name: "Áreas de atuação", item: `${seo.siteUrl}/atuacao` },
-            { "@type": "ListItem", position: 3, name: area.title, item: `${seo.siteUrl}${path}` },
-        ],
-    };
-};
-
 /**
  * Mantém título, descrição, canonical e Open Graph em dia a cada troca de rota.
  * Os mesmos textos (src/data/seo.json) são gravados no HTML de cada rota pelo
@@ -100,13 +82,13 @@ export const SeoManager = () => {
         setAttr('meta[name="twitter:title"]', "content", title);
         setAttr('meta[name="twitter:description"]', "content", description);
 
-        document.getElementById(BREADCRUMB_ID)?.remove();
-        const breadcrumb = breadcrumbFor(path);
-        if (breadcrumb) {
+        // Os mesmos blocos já vêm no HTML gerado no build; aqui eles só acompanham a navegação.
+        for (const id of IDS_JSONLD_PAGINA) document.getElementById(id)?.remove();
+        for (const { id, dados } of jsonLdDaPagina(path)) {
             const script = document.createElement("script");
-            script.id = BREADCRUMB_ID;
+            script.id = id;
             script.type = "application/ld+json";
-            script.textContent = JSON.stringify(breadcrumb);
+            script.textContent = JSON.stringify(dados);
             document.head.appendChild(script);
         }
     }, [pathname]);

@@ -11,6 +11,7 @@ import { Cta, TextLink } from "@/components/Cta";
 import { Fecho } from "@/components/Fecho";
 import { HOURS } from "@/lib/contact";
 import NotFound from "@/pages/NotFound";
+import { tituloSeo } from "@/lib/seo-jsonld";
 
 const commonDoubts = [
     {
@@ -74,6 +75,7 @@ const AtuacaoDetalhes = () => {
                             <span className="text-paper/75">{area.title}</span>
                         </nav>
                     }
+                    h1={tituloSeo(`/atuacao/${area.slug}`) ?? `${area.title} em Petrolina-PE`}
                     title={[area.title]}
                     titleClassName={
                         longestWord > 12

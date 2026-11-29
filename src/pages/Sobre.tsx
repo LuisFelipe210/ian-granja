@@ -39,6 +39,7 @@ const Sobre = () => (
 
         <main>
             <PageHero
+                h1="Ian Granja, advogado em Petrolina-PE"
                 title={[
                     "Quem assina",
                     <>
